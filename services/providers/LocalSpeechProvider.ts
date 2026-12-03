@@ -1,6 +1,7 @@
 import axios from 'axios';
 import Reactory from '@reactorynet/reactory-core';
 import type ReactorySpeech from '../../types';
+import { canonicalLanguage, compatibleLanguage, selectCatalogueVoice } from './voiceCatalogue';
 
 const SPEECH_SERVICE_URL = process.env.REACTORY_SPEECH_SERVICE_URL || 'http://localhost:8765';
 
@@ -24,6 +25,7 @@ export class LocalSpeechProvider implements ReactorySpeech.ISpeechProvider {
   }
 
   async initialize(): Promise<void> {
+    this.ready = false;
     try {
       const response = await axios.get(`${SPEECH_SERVICE_URL}/health`, { timeout: 5000 });
       if (response.data?.status === 'ok') {
@@ -39,36 +41,22 @@ export class LocalSpeechProvider implements ReactorySpeech.ISpeechProvider {
   }
 
   async synthesize(text: string, options?: ReactorySpeech.TTSOptions): Promise<ReactorySpeech.SpeechSynthesisResult> {
-    const validVoices = new Set([
-      'af_heart', 'af_bella', 'af_nicole', 'af_sarah', 'af_sky',
-      'am_adam', 'am_michael', 'bf_emma', 'bf_isabella', 'bm_george', 'bm_lewis'
-    ]);
-
-    const requestedVoice = options?.voice || 'af_heart';
-    const voice = validVoices.has(requestedVoice) ? requestedVoice : 'af_heart';
-
+    const selected = selectCatalogueVoice(await this.getVoiceCatalogue(), options);
     const response = await axios.post(
-      `${SPEECH_SERVICE_URL}/api/tts/synthesize`,
-      {
-        text,
-        voice,
-        speed: options?.speed || 1.0,
-      },
-      {
-        responseType: 'arraybuffer',
-        timeout: 120000,
-      },
+      `${SPEECH_SERVICE_URL}/api/tts/synthesize/json`,
+      { text, voice: selected.voiceId, engine: selected.engine, speed: options?.speed ?? 1.0 },
+      { timeout: 120000 },
     );
-
-    const audioBuffer = Buffer.from(response.data);
-    const duration = parseFloat(response.headers['x-audio-duration'] || '0');
-    const sampleRate = parseInt(response.headers['x-sample-rate'] || '24000', 10);
-
+    // JSON endpoint reports the actual engine; never return mislabeled JSON as WAV.
+    const data = response.data;
+    if (!data || typeof data.audio_base64 !== 'string' || !data.audio_base64 || !Number.isFinite(data.duration) || data.duration < 0 || !Number.isFinite(data.sample_rate) || data.sample_rate <= 0 || data.engine !== selected.engine || data.format !== 'wav') {
+      throw new Error('Speech synthesis returned invalid audio or an unexpected engine');
+    }
     return {
-      audioBuffer,
-      duration,
-      format: 'wav',
-      sampleRate,
+      audioBuffer: Buffer.from(data.audio_base64, 'base64'),
+      duration: data.duration, format: data.format, sampleRate: data.sample_rate,
+      providerId: 'local', engine: data.engine, voice: selected.voiceId,
+      language: canonicalLanguage(selected.language),
     };
   }
 
@@ -96,62 +84,49 @@ export class LocalSpeechProvider implements ReactorySpeech.ISpeechProvider {
   }
 
   async getVoices(): Promise<ReactorySpeech.Voice[]> {
-    const response = await axios.get(`${SPEECH_SERVICE_URL}/api/tts/synthesize`, {
-      params: { action: 'voices' },
-      timeout: 5000,
+    const [catalogue, health, capabilities] = await Promise.all([
+      axios.get(`${SPEECH_SERVICE_URL}/api/tts/voices`, { timeout: 5000 }),
+      axios.get(`${SPEECH_SERVICE_URL}/health`, { timeout: 5000 }),
+      axios.get(`${SPEECH_SERVICE_URL}/api/tts/capabilities`, { timeout: 5000 }),
+    ]);
+    if (!Array.isArray(catalogue.data?.voices) || !Array.isArray(capabilities.data?.engines)) {
+      throw new Error('Invalid speech catalogue response');
+    }
+    const seen = new Set<string>();
+    return catalogue.data.voices.map((row: any) => {
+      if (!row || typeof row.id !== 'string' || !row.id || typeof row.engine !== 'string' || !row.engine || typeof row.name !== 'string') {
+        throw new Error('Invalid speech voice descriptor');
+      }
+      const key = JSON.stringify([row.engine, row.id]);
+      if (seen.has(key)) throw new Error('Duplicate speech voice identity');
+      seen.add(key);
+      const language = canonicalLanguage(row.language);
+      const engineHealth = health.data?.engines?.[row.engine];
+      const engineCapabilities = capabilities.data.engines.find((engine: any) => engine.engine === row.engine);
+      const supported = engineCapabilities?.languages?.some((tag: string) => compatibleLanguage(language, tag)) === true;
+      // Clone scope/consent needs a principal-aware broker before it can be
+      // admitted here. Fail closed, including clone rows stripped by an older API.
+      const isClone = row.clone === true || row.id.startsWith('clone:') || row.id.startsWith('clone_');
+      const allowed = !isClone && row.active !== false;
+      return {
+        id: row.id, name: row.name, language, providerId: 'local', engine: row.engine,
+        ...(row.locale ? { locale: row.locale } : {}), clone: isClone, allowed,
+        available: engineHealth?.ready === true && engineHealth?.loaded === true && supported && row.active !== false,
+      };
     });
+  }
 
-    // The Python service returns voices on the TTS endpoint or a separate voices endpoint
-    // Falling back to a hardcoded list that matches Kokoro's voice pack
-    if (response.data?.voices) {
-      return response.data.voices;
-    }
-
-    // Fallback: fetch from json endpoint
-    try {
-      const voicesResp = await axios.get(`${SPEECH_SERVICE_URL}/api/tts/voices`, { timeout: 5000 });
-      return voicesResp.data?.voices || [];
-    } catch {
-      return this.getDefaultVoices();
-    }
+  async getVoiceCatalogue(): Promise<ReactorySpeech.VoiceCatalogueEntry[]> {
+    return (await this.getVoices()).map(voice => ({
+      providerId: 'local', engine: voice.engine!, voiceId: voice.id, language: voice.language,
+      ...(voice.locale ? { locale: voice.locale } : {}),
+      available: voice.available === true, allowed: voice.allowed === true,
+    }));
   }
 
   async getCapabilities(): Promise<ReactorySpeech.SpeechCapabilities> {
     const voices = await this.getVoices();
-    return {
-      tts: this.ready,
-      stt: this.ready,
-      streaming: true,
-      voices,
-    };
-  }
-
-  private getDefaultVoices(): ReactorySpeech.Voice[] {
-    return [
-      { id: 'af_heart', name: 'Heart (American Female)', language: 'en-us' },
-      { id: 'af_alloy', name: 'Alloy (American Female)', language: 'en-us' },
-      { id: 'af_aoede', name: 'Aoede (American Female)', language: 'en-us' },
-      { id: 'af_bella', name: 'Bella (American Female)', language: 'en-us' },
-      { id: 'af_jessica', name: 'Jessica (American Female)', language: 'en-us' },
-      { id: 'af_kore', name: 'Kore (American Female)', language: 'en-us' },
-      { id: 'af_nicole', name: 'Nicole (American Female)', language: 'en-us' },
-      { id: 'af_nova', name: 'Nova (American Female)', language: 'en-us' },
-      { id: 'af_river', name: 'River (American Female)', language: 'en-us' },
-      { id: 'af_sarah', name: 'Sarah (American Female)', language: 'en-us' },
-      { id: 'af_sky', name: 'Sky (American Female)', language: 'en-us' },
-      { id: 'am_adam', name: 'Adam (American Male)', language: 'en-us' },
-      { id: 'am_echo', name: 'Echo (American Male)', language: 'en-us' },
-      { id: 'am_eric', name: 'Eric (American Male)', language: 'en-us' },
-      { id: 'am_liam', name: 'Liam (American Male)', language: 'en-us' },
-      { id: 'am_michael', name: 'Michael (American Male)', language: 'en-us' },
-      { id: 'am_onyx', name: 'Onyx (American Male)', language: 'en-us' },
-      { id: 'bf_emma', name: 'Emma (British Female)', language: 'en-gb' },
-      { id: 'bf_isabella', name: 'Isabella (British Female)', language: 'en-gb' },
-      { id: 'bm_daniel', name: 'Daniel (British Male)', language: 'en-gb' },
-      { id: 'bm_fable', name: 'Fable (British Male)', language: 'en-gb' },
-      { id: 'bm_george', name: 'George (British Male)', language: 'en-gb' },
-      { id: 'bm_lewis', name: 'Lewis (British Male)', language: 'en-gb' },
-    ];
+    return { tts: voices.some(voice => voice.available && voice.allowed), stt: this.ready, streaming: this.ready, voices };
   }
 }
 

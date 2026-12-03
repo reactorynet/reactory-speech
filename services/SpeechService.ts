@@ -9,7 +9,7 @@ import type ReactorySpeech from '../types';
   version: '1.0.0',
   description: 'Speech service providing TTS and STT capabilities via a provider pattern',
   serviceType: 'integration',
-  lifeCycle: 'singleton',
+  lifeCycle: 'instance',
   dependencies: [],
 })
 export class SpeechService {
@@ -67,6 +67,7 @@ export class SpeechService {
 
   async synthesize(text: string, options?: ReactorySpeech.TTSOptions): Promise<ReactorySpeech.SpeechSynthesisResult> {
     const provider = await this.ensureProvider();
+    if (options?.providerId && options.providerId !== 'local') throw new Error('Unsupported speech provider');
     return provider.synthesize(text, options);
   }
 
@@ -78,6 +79,11 @@ export class SpeechService {
   async getVoices(): Promise<ReactorySpeech.Voice[]> {
     const provider = await this.ensureProvider();
     return provider.getVoices();
+  }
+
+  async getVoiceCatalogue(): Promise<ReactorySpeech.VoiceCatalogueEntry[]> {
+    const provider = await this.ensureProvider();
+    return provider.getVoiceCatalogue();
   }
 
   async getCapabilities(): Promise<ReactorySpeech.SpeechCapabilities> {
