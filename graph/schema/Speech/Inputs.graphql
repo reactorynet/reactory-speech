@@ -2,6 +2,10 @@
 Input for speech synthesis
 """
 input SpeechSynthesizeInput {
+  providerId: String
+  engine: String
+  language: String
+  personaId: String
   """Text to synthesize"""
   text: String!
   """Voice ID (e.g. af_heart)"""

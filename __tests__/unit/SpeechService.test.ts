@@ -19,6 +19,7 @@ const mockProvider = {
   synthesize: jest.fn<(...args: any[]) => Promise<any>>(),
   transcribe: jest.fn<(...args: any[]) => Promise<any>>(),
   getVoices: jest.fn<() => Promise<any[]>>(),
+  getVoiceCatalogue: jest.fn<() => Promise<any[]>>(),
   getCapabilities: jest.fn<() => Promise<any>>(),
 };
 
@@ -57,6 +58,18 @@ describe('SpeechService', () => {
     await service.onStartup();
   });
 
+  it('provides the authorized catalogue contract to Reactor without caching it', async () => {
+    const row = { voiceId: 'ef_dora', providerId: 'local', engine: 'kokoro', language: 'es', allowed: true, available: true };
+    mockProvider.getVoiceCatalogue.mockResolvedValueOnce([row]).mockResolvedValueOnce([]);
+    expect(await service.getVoiceCatalogue()).toEqual([row]);
+    expect(await service.getVoiceCatalogue()).toEqual([]);
+  });
+  it('forwards engine and language and rejects unsupported provider overrides', async () => {
+    const options = { voice: 'ef_dora', providerId: 'local', engine: 'kokoro', language: 'es' };
+    await service.synthesize('Hola', options);
+    expect(mockProvider.synthesize).toHaveBeenCalledWith('Hola', options);
+    await expect(service.synthesize('Hola', { providerId: 'unknown' })).rejects.toThrow(/Unsupported/);
+  });
   describe('synthesize', () => {
     it('should delegate to provider', async () => {
       const expectedResult = {

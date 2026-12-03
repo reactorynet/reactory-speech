@@ -2,6 +2,10 @@
 Synthesized speech result
 """
 type SpeechSynthesisResult {
+  providerId: String
+  engine: String
+  voice: String
+  language: String
   """Base64-encoded audio data"""
   audioBase64: String!
   """Duration in seconds"""
@@ -35,6 +39,11 @@ type SpeechTranscriptionResult {
 A TTS voice
 """
 type SpeechVoice {
+  providerId: String
+  engine: String
+  locale: String
+  available: Boolean
+  allowed: Boolean
   id: String!
   name: String!
   language: String!
