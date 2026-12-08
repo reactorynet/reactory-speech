@@ -1,3 +1,4 @@
+import { synthesizeRequest } from '../../services/synthesizeRequest';
 import Reactory from '@reactorynet/reactory-core';
 import { roles } from '@reactory/server-core/authentication/decorators';
 import { resolver, query, mutation } from '@reactory/server-core/models/graphql/decorators/resolver';
@@ -47,20 +48,18 @@ class SpeechResolver {
   @mutation('SpeechSynthesize')
   async synthesize(
     obj: any,
-    args: { input: { text: string; voice?: string; speed?: number } },
+    args: { input: { text: string; voice?: string; speed?: number; providerId?: string; engine?: string; language?: string; personaId?: string } },
     context: Reactory.Server.IReactoryContext,
-  ): Promise<{ audioBase64: string; duration: number; format: string; sampleRate: number }> {
-    const speechService = context.getService('speech.SpeechService@1.0.0') as any;
-    const result = await speechService.synthesize(args.input.text, {
-      voice: args.input.voice,
-      speed: args.input.speed,
-    });
+  ): Promise<any> {
+    const result = await synthesizeRequest(context, args.input);
 
     return {
       audioBase64: result.audioBuffer.toString('base64'),
       duration: result.duration,
       format: result.format,
       sampleRate: result.sampleRate,
+      providerId: result.providerId, engine: result.engine,
+      voice: result.voice, language: result.language,
     };
   }
 

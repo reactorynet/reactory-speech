@@ -8,6 +8,9 @@ declare namespace ReactorySpeech {
   interface TTSOptions {
     voice?: string;
     speed?: number;
+    providerId?: string;
+    engine?: string;
+    language?: string;
   }
 
   interface STTOptions {
@@ -18,6 +21,32 @@ declare namespace ReactorySpeech {
     id: string;
     name: string;
     language: string;
+    providerId?: string;
+    engine?: string;
+    locale?: string;
+    available?: boolean;
+    allowed?: boolean;
+    clone?: boolean;
+    /** Position of the engine in the service's routing order (0 = primary). */
+    engineOrder?: number;
+    /** The engine's declared default voice. */
+    defaultVoice?: boolean;
+    /** Tagged `recommended` in the speech catalogue. */
+    recommended?: boolean;
+  }
+
+  interface VoiceCatalogueEntry {
+    providerId: string;
+    engine: string;
+    voiceId: string;
+    language: string;
+    locale?: string;
+    available: boolean;
+    allowed: boolean;
+    /** Ranking hints for callers that pick a voice without an explicit ID. */
+    engineOrder?: number;
+    defaultVoice?: boolean;
+    recommended?: boolean;
   }
 
   interface TranscriptionSegment {
@@ -38,6 +67,10 @@ declare namespace ReactorySpeech {
     duration: number;
     format: string;
     sampleRate: number;
+    providerId?: string;
+    engine?: string;
+    voice?: string;
+    language?: string;
   }
 
   interface SpeechCapabilities {
@@ -59,6 +92,7 @@ declare namespace ReactorySpeech {
     synthesize(text: string, options?: TTSOptions): Promise<SpeechSynthesisResult>;
     transcribe(audioBuffer: Buffer, options?: STTOptions): Promise<TranscriptionResult>;
     getVoices(): Promise<Voice[]>;
+    getVoiceCatalogue(): Promise<VoiceCatalogueEntry[]>;
     getCapabilities(): Promise<SpeechCapabilities>;
   }
 
@@ -69,6 +103,7 @@ declare namespace ReactorySpeech {
     synthesize(text: string, options?: TTSOptions): Promise<SpeechSynthesisResult>;
     transcribe(audioBuffer: Buffer, options?: STTOptions): Promise<TranscriptionResult>;
     getVoices(): Promise<Voice[]>;
+    getVoiceCatalogue(): Promise<VoiceCatalogueEntry[]>;
     getCapabilities(): Promise<SpeechCapabilities>;
     getTTSStreamUrl(): string;
     getSTTStreamUrl(): string;
