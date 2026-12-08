@@ -1,6 +1,7 @@
 import Reactory from '@reactorynet/reactory-core';
 import { service } from '@reactory/server-core/application/decorators';
 import type ReactorySpeech from '../types';
+import { SpeechRequestError } from './speechErrors';
 
 @service({
   id: 'speech.SpeechService@1.0.0',
@@ -9,7 +10,10 @@ import type ReactorySpeech from '../types';
   version: '1.0.0',
   description: 'Speech service providing TTS and STT capabilities via a provider pattern',
   serviceType: 'integration',
-  lifeCycle: 'instance',
+  // One provider (and its catalogue snapshot) per process. ServiceManager hands
+  // each caller a context-bound facade of a singleton, so `this.context` is the
+  // calling user/tenant without constructing a new service and provider per call.
+  lifeCycle: 'singleton',
   dependencies: [],
 })
 export class SpeechService {
@@ -66,8 +70,8 @@ export class SpeechService {
   }
 
   async synthesize(text: string, options?: ReactorySpeech.TTSOptions): Promise<ReactorySpeech.SpeechSynthesisResult> {
+    if (options?.providerId && options.providerId !== 'local') throw new SpeechRequestError('Unsupported speech provider');
     const provider = await this.ensureProvider();
-    if (options?.providerId && options.providerId !== 'local') throw new Error('Unsupported speech provider');
     return provider.synthesize(text, options);
   }
 

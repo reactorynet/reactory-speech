@@ -2,6 +2,8 @@ import express from 'express';
 import request from 'supertest';
 import createTtsRoutes from '../../routes/tts.routes';
 import SpeechResolver from '../../graph/resolvers/SpeechResolver';
+import speechRoutes from '../../routes';
+import { selectCatalogueVoice } from '../../services/providers/voiceCatalogue';
 jest.mock('@reactory/server-core/authentication/decorators', () => ({ roles: () => (_target: any, _key: any, descriptor: any) => descriptor }));
 jest.mock('@reactory/server-core/models/graphql/decorators/resolver', () => ({
   resolver: (target: any) => target,
@@ -34,5 +36,14 @@ describe('speech endpoint contracts', () => {
     const app = express(); app.use(express.json()); app.use('/tts', createTtsRoutes(context));
     expect((await request(app).post('/tts').send({ text: 42 })).status).toBe(400);
     expect(context.getService).not.toHaveBeenCalled();
+  });
+  it('maps caller mistakes to 4xx through the module error handler, not 500', async () => {
+    const speech = { synthesize: async (_text: string, options: any) => selectCatalogueVoice([], options) };
+    const context: any = { getService: jest.fn(() => speech) };
+    const app = express(); app.use(express.json()); app.use(speechRoutes.api(context));
+    const bad = await request(app).post('/api/speech/v1/tts').send({ text: 'Hola', speed: 3 });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/speed/);
+    expect((await request(app).post('/api/speech/v1/tts').send({ text: 'Hola', language: 'es' })).status).toBe(422);
   });
 });

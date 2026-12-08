@@ -1,5 +1,6 @@
 import Reactory from '@reactorynet/reactory-core';
 import type ReactorySpeech from '../types';
+import { SpeechRequestError } from './speechErrors';
 
 export interface SpeechRequest extends ReactorySpeech.TTSOptions {
   text: string;
@@ -12,7 +13,7 @@ export async function synthesizeRequest(context: Reactory.Server.IReactoryContex
   if (input.personaId) {
     const voiceService = context.getService('reactor.ReactorVoiceService@1.0.0') as any;
     const synthesis = await voiceService.synthesize(input.text, input);
-    if (!synthesis.audio) throw new Error('No compatible speech voice is available');
+    if (!synthesis.audio) throw new SpeechRequestError('No compatible speech voice is available', 422);
     return synthesis.audio;
   }
   const speechService = context.getService('speech.SpeechService@1.0.0') as any;

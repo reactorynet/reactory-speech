@@ -40,6 +40,29 @@ describe('direct catalogue selection', () => {
     expect(() => selectCatalogueVoice(rows, { voice: 'ef_dora' })).toThrow(/Ambiguous/);
     expect(selectCatalogueVoice(rows, { voice: 'ef_dora', engine: 'other' }).engine).toBe('other');
   });
+  it('ranks by engine order, then default and recommended voices, for bare requests', () => {
+    const multilingual = voice({ engine: 'chatterbox_multilingual', voiceId: 'cbm_es', engineOrder: 2 });
+    const kokoro = voice({ voiceId: 'ef_zed', engineOrder: 0 });
+    const kokoroDefault = voice({ voiceId: 'ef_dora', engineOrder: 0, defaultVoice: true });
+    expect(selectCatalogueVoice([multilingual, kokoro, kokoroDefault], { language: 'es' }).voiceId).toBe('ef_dora');
+    const recommended = voice({ voiceId: 'ef_zed', engineOrder: 0, recommended: true });
+    expect(selectCatalogueVoice([multilingual, voice({ voiceId: 'ef_alpha', engineOrder: 0 }), recommended], { language: 'es' }).voiceId).toBe('ef_zed');
+  });
+  it('lets an exact regional match win over engine order', () => {
+    const mexican = voice({ engine: 'other', voiceId: 'mx', language: 'es-MX', engineOrder: 1 });
+    expect(selectCatalogueVoice([voice({ engineOrder: 0 }), mexican], { language: 'es-MX' }).voiceId).toBe('mx');
+  });
+  it('treats an explicit null speed as unset', () => {
+    expect(selectCatalogueVoice([voice()], { language: 'es', speed: null as any }).voiceId).toBe('ef_dora');
+  });
+  it('marks invalid input as 400 and an unmatched request as 422', () => {
+    const status = (options: any) => { try { selectCatalogueVoice([voice()], options); } catch (error: any) { return error.status; } return undefined; };
+    expect(status({ speed: 3 })).toBe(400);
+    expect(status({ providerId: 'remote' })).toBe(400);
+    expect(status({ engine: 'kokoro' })).toBe(400);
+    expect(status({ language: 'xx_YY' })).toBe(400);
+    expect(status({ language: 'ja' })).toBe(422);
+  });
   it('does not cross incompatible writing systems or ignore authorization', () => {
     expect(() => selectCatalogueVoice([voice({ language: 'zh-Hans' })], { language: 'zh-Hant' })).toThrow();
     expect(() => selectCatalogueVoice([voice({ allowed: false })], { language: 'es' })).toThrow();

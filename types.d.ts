@@ -27,6 +27,12 @@ declare namespace ReactorySpeech {
     available?: boolean;
     allowed?: boolean;
     clone?: boolean;
+    /** Position of the engine in the service's routing order (0 = primary). */
+    engineOrder?: number;
+    /** The engine's declared default voice. */
+    defaultVoice?: boolean;
+    /** Tagged `recommended` in the speech catalogue. */
+    recommended?: boolean;
   }
 
   interface VoiceCatalogueEntry {
@@ -37,6 +43,10 @@ declare namespace ReactorySpeech {
     locale?: string;
     available: boolean;
     allowed: boolean;
+    /** Ranking hints for callers that pick a voice without an explicit ID. */
+    engineOrder?: number;
+    defaultVoice?: boolean;
+    recommended?: boolean;
   }
 
   interface TranscriptionSegment {
