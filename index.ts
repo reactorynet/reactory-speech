@@ -3,6 +3,7 @@ import routes from './routes';
 import services from './services';
 import SpeechTypeDefinitions from './graph/schema';
 import SpeechResolvers from './graph/resolvers';
+import env from './env';
 
 const ReactorySpeech: Reactory.Server.IReactoryModule = {
   id: 'reactory-speech',
@@ -14,6 +15,7 @@ const ReactorySpeech: Reactory.Server.IReactoryModule = {
     'core.ReactoryServer@1.0.0',
   ],
   priority: 5,
+  env,
   graphDefinitions: {
     Types: SpeechTypeDefinitions,
     Resolvers: SpeechResolvers,
